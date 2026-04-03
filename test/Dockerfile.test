@@ -1,0 +1,82 @@
+# syntax=docker/dockerfile:1
+# ==============================================================================
+# Test Dockerfile — validates the node-base template pattern
+#
+# Build context MUST be the meta-repo root:
+#   docker build -f modules/docker/node-base/test/Dockerfile.test .
+# ==============================================================================
+
+ARG NODE_VERSION=24
+ARG NODE_RUNTIME_IMAGE=cgr.dev/chainguard/node:latest
+
+# ------------------------------------------------------------------------------
+# Stage 1: deps
+# ------------------------------------------------------------------------------
+FROM node:${NODE_VERSION}-bookworm AS deps
+
+WORKDIR /app
+
+RUN corepack enable && corepack prepare pnpm@10.33.0 --activate
+
+# Copy dependency manifests
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc tsconfig.base.json ./
+
+# Copy workspace package.json files
+COPY packages/tsconfig/package.json packages/tsconfig/
+COPY packages/eslint-config/package.json packages/eslint-config/
+COPY packages/prettier-config/package.json packages/prettier-config/
+COPY packages/errors/package.json packages/errors/
+COPY packages/config/package.json packages/config/
+COPY packages/logger/package.json packages/logger/
+COPY packages/otel/package.json packages/otel/
+COPY packages/testing/package.json packages/testing/
+
+# Copy the test fixture into the workspace under services/
+# (services/* is already in pnpm-workspace.yaml)
+COPY modules/docker/node-base/test/fixture/package.json services/test-node-base/
+
+# Install without --frozen-lockfile because the test fixture
+# is not in the committed lockfile
+RUN --mount=type=secret,id=npm_token,required=false \
+    if [ -f /run/secrets/npm_token ]; then \
+      export CODEARTIFACT_AUTH_TOKEN=$(cat /run/secrets/npm_token); \
+    fi && \
+    pnpm install
+
+# ------------------------------------------------------------------------------
+# Stage 2: build
+# ------------------------------------------------------------------------------
+FROM deps AS build
+
+WORKDIR /app
+
+# Copy all source
+COPY . .
+
+# Place the test fixture source into the workspace location
+COPY modules/docker/node-base/test/fixture/ services/test-node-base/
+
+# Build all packages + the test fixture
+RUN pnpm build
+
+# Deploy the test fixture as a standalone service
+RUN pnpm deploy --filter=@catylai/test-node-base --prod --legacy /app/deployed
+
+# ------------------------------------------------------------------------------
+# Stage 3: runtime
+# ------------------------------------------------------------------------------
+FROM ${NODE_RUNTIME_IMAGE} AS runtime
+
+WORKDIR /app
+
+COPY --from=build --chown=nonroot:nonroot /app/deployed ./
+
+ENV NODE_ENV=production
+
+EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD node -e "fetch('http://localhost:3000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+
+ENTRYPOINT ["node"]
+CMD ["dist/index.js"]

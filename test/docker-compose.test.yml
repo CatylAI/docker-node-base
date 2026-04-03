@@ -1,0 +1,13 @@
+services:
+  test-build:
+    build:
+      context: ../../../..
+      dockerfile: modules/docker/node-base/test/Dockerfile.test
+    ports:
+      - "3099:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 5s

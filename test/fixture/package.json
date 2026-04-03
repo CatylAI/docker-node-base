@@ -1,0 +1,20 @@
+{
+  "name": "@catylai/test-node-base",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@catylai/config": "workspace:*",
+    "@catylai/errors": "workspace:*",
+    "@catylai/logger": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0"
+  }
+}
