@@ -1,0 +1,15 @@
+node_modules
+.git
+.github
+tests
+__tests__
+docs
+*.md
+!package.json
+*.test.ts
+*.spec.ts
+.env*
+coverage
+.turbo
+.nyc_output
+.DS_Store
