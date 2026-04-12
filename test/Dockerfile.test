@@ -6,8 +6,10 @@
 #   docker build -f modules/docker/node-base/test/Dockerfile.test .
 # ==============================================================================
 
+# Override NODE_VERSION at build time; production builds should pin to patch (e.g., 24.1.0)
 ARG NODE_VERSION=24
-ARG NODE_RUNTIME_IMAGE=cgr.dev/chainguard/node:latest
+# Pin to major version; production builds should pin to a digest for reproducibility
+ARG NODE_RUNTIME_IMAGE=cgr.dev/chainguard/node:24
 
 # ------------------------------------------------------------------------------
 # Stage 1: deps
@@ -75,8 +77,8 @@ ENV NODE_ENV=production
 
 EXPOSE 3000
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD node -e "fetch('http://localhost:3000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD ["node", "-e", "const http = require('http'); const req = http.get('http://localhost:3000/health', (res) => { process.exit(res.statusCode === 200 ? 0 : 1); }); req.on('error', () => process.exit(1)); req.setTimeout(4000, () => { req.destroy(); process.exit(1); });"]
 
 ENTRYPOINT ["node"]
 CMD ["dist/index.js"]
