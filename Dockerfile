@@ -13,8 +13,11 @@
 # Separated from build stage to maximize Docker layer cache.
 # This layer only invalidates when dependency manifests change.
 # ------------------------------------------------------------------------------
+# Override NODE_VERSION at build time; production builds should pin to patch (e.g., 24.1.0)
 ARG NODE_VERSION=24
-ARG NODE_RUNTIME_IMAGE=cgr.dev/chainguard/node:latest
+# Pin to major version; production builds should pin to a digest for reproducibility:
+#   --build-arg NODE_RUNTIME_IMAGE=cgr.dev/chainguard/node@sha256:<digest>
+ARG NODE_RUNTIME_IMAGE=cgr.dev/chainguard/node:24
 
 FROM node:${NODE_VERSION}-bookworm AS deps
 
@@ -72,7 +75,7 @@ RUN pnpm deploy --filter="${SERVICE_NAME}" --prod --legacy /app/deployed
 
 # ------------------------------------------------------------------------------
 # Stage 3: runtime — Chainguard distroless (zero-CVE)
-# Default: cgr.dev/chainguard/node:latest
+# Default: cgr.dev/chainguard/node:24
 # Override NODE_RUNTIME_IMAGE for local dev without Chainguard access.
 # ------------------------------------------------------------------------------
 FROM ${NODE_RUNTIME_IMAGE} AS runtime
@@ -105,15 +108,16 @@ ENV NODE_ENV=production
 # The @catylai/otel package is initialized programmatically via initTelemetry().
 # When a register hook is added, consumers can set:
 #   NODE_OPTIONS="--import @catylai/otel/register"
-ENV OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
+# Override at runtime: -e OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
+ENV OTEL_EXPORTER_OTLP_ENDPOINT=""
 ENV OTEL_SERVICE_NAME=catylai-service
 
 EXPOSE ${APP_PORT}
 
 # Health check — consumers should override if using a different port or path.
-# Shell form is used because exec form does not expand variables.
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD node -e "fetch('http://localhost:3000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+# Exec form is required because Chainguard distroless has no shell.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD ["node", "-e", "const http = require('http'); const req = http.get('http://localhost:3000/health', (res) => { process.exit(res.statusCode === 200 ? 0 : 1); }); req.on('error', () => process.exit(1)); req.setTimeout(4000, () => { req.destroy(); process.exit(1); });"]
 
 # Default entrypoint — consumers override CMD for their entry script
 ENTRYPOINT ["node"]
