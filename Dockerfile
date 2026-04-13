@@ -18,18 +18,39 @@ ARG NODE_VERSION=24
 # Pin to major version; production builds should pin to a digest for reproducibility:
 #   --build-arg NODE_RUNTIME_IMAGE=cgr.dev/chainguard/node@sha256:<digest>
 ARG NODE_RUNTIME_IMAGE=cgr.dev/chainguard/node:24
+# Keep in sync with root package.json `packageManager` — validated at build time below.
+ARG PNPM_VERSION=10.33.0
 
 FROM node:${NODE_VERSION}-bookworm AS deps
 
 ARG APP_DIR=/app
+ARG NODE_VERSION
+ARG PNPM_VERSION
 
 WORKDIR ${APP_DIR}
 
+# Reject ancient Node versions. Template assumes modern ESM + fetch (Node 18+).
+# Production use should still target the image's default (Node 24).
+RUN NODE_MAJOR=$(echo "${NODE_VERSION}" | cut -d. -f1) && \
+    if [ "${NODE_MAJOR}" -lt 18 ]; then \
+      echo "ERROR: NODE_VERSION=${NODE_VERSION} is below the required minimum of 18"; \
+      exit 1; \
+    fi
+
 # Enable corepack for pnpm
-RUN corepack enable && corepack prepare pnpm@10.33.0 --activate
+RUN corepack enable && corepack prepare pnpm@${PNPM_VERSION} --activate
 
 # Copy dependency manifests first — these change less often than source
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc tsconfig.base.json ./
+
+# Validate the Dockerfile-pinned pnpm version matches the root package.json
+# `packageManager` field. Drift causes silent lockfile-resolution differences
+# between corepack-driven dev environments and this CI build.
+RUN ROOT_PNPM=$(node -e "console.log(require('./package.json').packageManager || '')") && \
+    if [ "${ROOT_PNPM}" != "pnpm@${PNPM_VERSION}" ]; then \
+      echo "ERROR: Dockerfile pins pnpm@${PNPM_VERSION} but root package.json has '${ROOT_PNPM}'"; \
+      exit 1; \
+    fi
 
 # Copy each workspace package.json individually to preserve directory structure.
 # Docker COPY with globs does not preserve subdirectory paths.
