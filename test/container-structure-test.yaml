@@ -1,0 +1,36 @@
+schemaVersion: '2.0.0'
+
+# container-structure-test spec for the node-base runtime image.
+# Run with:
+#   container-structure-test test \
+#     --image catylai/test-node-base:test \
+#     --config modules/docker/node-base/test/container-structure-test.yaml
+#
+# Installed in CI; local test-build.sh soft-skips if the binary is missing.
+
+fileExistenceTests:
+  - name: 'distroless has no /bin/sh'
+    path: '/bin/sh'
+    shouldExist: false
+  - name: 'distroless has no bash'
+    path: '/bin/bash'
+    shouldExist: false
+  - name: 'deployed entrypoint present'
+    path: '/app/dist/index.js'
+    shouldExist: true
+
+metadataTest:
+  envVars:
+    - key: 'NODE_ENV'
+      value: 'production'
+  labels:
+    - key: 'org.opencontainers.image.vendor'
+      value: 'CatylAI'
+    - key: 'org.opencontainers.image.title'
+      value: '.+'
+      isRegex: true
+    - key: 'org.opencontainers.image.source'
+      value: '^https?://.+'
+      isRegex: true
+  user: '65532'
+  workdir: '/app'

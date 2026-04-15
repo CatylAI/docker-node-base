@@ -107,9 +107,12 @@ ARG GIT_SHA
 ARG VERSION
 ARG BUILD_DATE
 ARG IMAGE_NAME=docker-node-base
+# Override to point the OCI source label at a non-default repo (e.g. when forking).
+# Defaults to the canonical CatylAI GitHub org path derived from IMAGE_NAME.
+ARG IMAGE_SOURCE_URL="https://github.com/CatylAI/${IMAGE_NAME}"
 
 # OCI image labels — CI injects GIT_SHA, VERSION, BUILD_DATE
-LABEL org.opencontainers.image.source="https://github.com/CatylAI/${IMAGE_NAME}"
+LABEL org.opencontainers.image.source="${IMAGE_SOURCE_URL}"
 LABEL org.opencontainers.image.revision="${GIT_SHA}"
 LABEL org.opencontainers.image.version="${VERSION}"
 LABEL org.opencontainers.image.vendor="CatylAI"
