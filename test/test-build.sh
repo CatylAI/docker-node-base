@@ -57,16 +57,49 @@ else
 fi
 
 # --------------------------------------------------------------------------
-# Test 4: Image size is reasonable (< 500MB)
+# Test 4: Image size is reasonable (< 250MB uncompressed by default)
+# Override via MAX_IMAGE_SIZE_MB=<n> for larger consumer services.
 # --------------------------------------------------------------------------
 echo "Test 4: Image size"
 SIZE=$(docker image inspect "${IMAGE_TAG}" --format '{{.Size}}')
-MAX_SIZE=$((500 * 1024 * 1024))
+MAX_IMAGE_SIZE_MB="${MAX_IMAGE_SIZE_MB:-250}"
+MAX_SIZE=$((MAX_IMAGE_SIZE_MB * 1024 * 1024))
 SIZE_MB=$(( SIZE / 1024 / 1024 ))
 if [ "${SIZE}" -gt "${MAX_SIZE}" ]; then
-  fail "Image is ${SIZE_MB}MB (exceeds 500MB limit)"
+  fail "Image is ${SIZE_MB}MB (exceeds ${MAX_IMAGE_SIZE_MB}MB limit)"
 else
-  pass "Image is ${SIZE_MB}MB"
+  pass "Image is ${SIZE_MB}MB (limit ${MAX_IMAGE_SIZE_MB}MB)"
+fi
+
+# Informational compressed-size tracking — never fails the test.
+# Approximates the registry push size via `docker save` tarball length.
+COMPRESSED_BYTES=$(docker save "${IMAGE_TAG}" 2>/dev/null | wc -c | tr -d ' ')
+if [ -n "${COMPRESSED_BYTES}" ] && [ "${COMPRESSED_BYTES}" -gt 0 ]; then
+  COMPRESSED_MB=$(( COMPRESSED_BYTES / 1024 / 1024 ))
+  echo "  INFO: compressed (docker save) size ≈ ${COMPRESSED_MB}MB"
+else
+  echo "  INFO: compressed size unavailable (docker save returned empty)"
+fi
+
+# --------------------------------------------------------------------------
+# Test 5: container-structure-test (soft-skip if binary missing)
+# --------------------------------------------------------------------------
+echo "Test 5: container-structure-test"
+CST_CONFIG="$(dirname "${BASH_SOURCE[0]}")/container-structure-test.yaml"
+if command -v container-structure-test >/dev/null 2>&1; then
+  if container-structure-test test \
+      --image "${IMAGE_TAG}" \
+      --config "${CST_CONFIG}" >/dev/null 2>&1; then
+    pass "container-structure-test passed"
+  else
+    fail "container-structure-test reported failures"
+    echo "Re-running with output for diagnostics:"
+    container-structure-test test \
+      --image "${IMAGE_TAG}" \
+      --config "${CST_CONFIG}" || true
+  fi
+else
+  echo "  WARN: container-structure-test binary not found — skipping (install https://github.com/GoogleContainerTools/container-structure-test)"
 fi
 
 # --------------------------------------------------------------------------

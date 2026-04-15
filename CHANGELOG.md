@@ -2,6 +2,12 @@
 
 All notable changes to the docker-node-base template are documented here.
 
+## [Unreleased]
+
+### Changed
+
+- LOW-priority polish deferred via CatylAI/CatylAI#170: configurable `IMAGE_SOURCE_URL`, distroless-vs-slim README warning, dev-vs-prod image-variants section, image-size threshold 500MB → 250MB + compressed-size log, `container-structure-test.yaml` (Test 5, soft-skip), SBOM attestation docs + `scripts/generate-sbom.sh` helper.
+
 ## [0.1.0] - 2026-04-02
 
 ### Added
